@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家電 エネルギーコスト 月額計算機</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-3xl mx-auto px-4 py-8">
+  <div class="text-center mb-8">
+    <div class="text-5xl mb-2">⚡</div>
+    <h1 class="text-2xl font-bold text-gray-800 mb-1">家電 エネルギーコスト 月額計算機</h1>
+    <p class="text-gray-500 text-sm">家電の電力使用量と月額コストをランキング表示します</p>
+  </div>
+
+  <!-- 電気代単価設定 -->
+  <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4 mb-6 flex flex-wrap gap-4 items-center">
+    <label class="text-sm font-medium text-gray-700" for="unitPrice">電気代単価（円/kWh）:</label>
+    <input id="unitPrice" type="number" value="30" min="1" max="100" step="1"
+      class="border border-gray-300 rounded-lg px-3 py-1.5 w-28 focus:outline-none focus:ring-2 focus:ring-yellow-400 text-sm"
+      aria-label="電気代単価（円/kWh）" oninput="recalcAll()">
+    <span class="text-xs text-gray-500">全国平均目安: 27〜35円/kWh</span>
+  </div>
+
+  <!-- 家電追加フォーム -->
+  <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-6">
+    <h2 class="text-lg font-semibold text-gray-700 mb-4">➕ 家電を追加</h2>
+    <div class="grid sm:grid-cols-4 gap-3 mb-4">
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1" for="applianceName">家電名</label>
+        <input id="applianceName" type="text" placeholder="エアコン"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+          aria-label="家電名">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1" for="wattage">消費電力（W）</label>
+        <input id="wattage" type="number" placeholder="700" min="1" max="10000" step="10"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+          aria-label="消費電力（W）">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1" for="hoursPerDay">1日使用時間（h）</label>
+        <input id="hoursPerDay" type="number" placeholder="8" min="0.1" max="24" step="0.5"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+          aria-label="1日使用時間（時間）">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1" for="daysPerMonth">月使用日数</label>
+        <input id="daysPerMonth" type="number" placeholder="30" min="1" max="31" step="1"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+          aria-label="月使用日数">
+      </div>
+    </div>
+    <button onclick="addAppliance()"
+      class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-lg transition-colors focus:outline-none focus:ring-4 focus:ring-blue-300 text-sm"
+      aria-label="家電を追加">追加する</button>
+
+    <!-- プリセット -->
+    <div class="mt-4 border-t border-gray-100 pt-4">
+      <p class="text-xs text-gray-500 mb-2">よく使う家電のプリセット:</p>
+      <div class="flex flex-wrap gap-2" id="presets">
+      </div>
+    </div>
+  </div>
+
+  <!-- エラーメッセージ -->
+  <div id="errorMsg" class="hidden bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3 mb-4"></div>
+
+  <!-- ランキング -->
+  <div id="rankingSection" class="hidden">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-lg font-semibold text-gray-700">📊 月額コスト ランキング</h2>
+      <div class="text-sm">
+        <span class="text-gray-500">月合計: </span>
+        <span id="totalMonthly" class="font-bold text-gray-800 text-lg"></span>
+        <span class="text-gray-500 ml-2">年間: </span>
+        <span id="totalYearly" class="font-bold text-indigo-700"></span>
+      </div>
+    </div>
+
+    <!-- バーグラフ -->
+    <div class="bg-white rounded-2xl p-6 shadow-sm mb-4" id="barContainer">
+      <div id="rankingBars" class="space-y-3" role="list" aria-label="家電月額コストランキング"></div>
+    </div>
+
+    <!-- テーブル -->
+    <div class="bg-white rounded-2xl p-6 shadow-sm overflow-x-auto">
+      <table class="min-w-full text-sm" role="table" aria-label="家電コスト詳細テーブル">
+        <thead>
+          <tr class="bg-gray-100">
+            <th class="px-4 py-2 text-left">順位</th>
+            <th class="px-4 py-2 text-left">家電名</th>
+            <th class="px-4 py-2 text-right">消費電力(W)</th>
+            <th class="px-4 py-2 text-right">月間kWh</th>
+            <th class="px-4 py-2 text-right">月額(円)</th>
+            <th class="px-4 py-2 text-right">年額(円)</th>
+            <th class="px-4 py-2 text-center">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rankingTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 空の状態 -->
+  <div id="emptyState" class="text-center py-16 text-gray-400">
+    <div class="text-5xl mb-4">💡</div>
+    <p>家電を追加してください</p>
+    <p class="text-sm mt-1">上のフォームまたはプリセットから追加できます</p>
+  </div>
+</div>
+
+<script>
+const presets = [
+  { name: 'エアコン(冷房)', w: 700, h: 8, d: 30 },
+  { name: 'エアコン(暖房)', w: 1000, h: 8, d: 30 },
+  { name: '冷蔵庫', w: 35, h: 24, d: 30 },
+  { name: 'テレビ(50型)', w: 130, h: 4, d: 30 },
+  { name: '洗濯機', w: 500, h: 1, d: 20 },
+  { name: '電子レンジ', w: 1500, h: 0.3, d: 30 },
+  { name: '食洗機', w: 700, h: 1.5, d: 25 },
+  { name: 'ドライヤー', w: 1200, h: 0.3, d: 30 },
+  { name: 'PC(デスクトップ)', w: 150, h: 6, d: 25 },
+  { name: 'スマホ充電', w: 10, h: 2, d: 30 },
+  { name: '炊飯器', w: 500, h: 0.5, d: 30 },
+  { name: '電気ケトル', w: 1300, h: 0.2, d: 30 },
+];
+
+let appliances = [];
+let nextId = 1;
+
+// Render presets
+const presetsEl = document.getElementById('presets');
+presets.forEach(p => {
+  const btn = document.createElement('button');
+  btn.textContent = p.name;
+  btn.className = 'text-xs bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-700 px-3 py-1 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-300';
+  btn.setAttribute('aria-label', `${p.name}を追加`);
+  btn.onclick = () => addPreset(p);
+  presetsEl.appendChild(btn);
+});
+
+function addPreset(p) {
+  appliances.push({ id: nextId++, name: p.name, w: p.w, h: p.h, d: p.d });
+  render();
+}
+
+function addAppliance() {
+  const name = document.getElementById('applianceName').value.trim();
+  const w = parseFloat(document.getElementById('wattage').value);
+  const h = parseFloat(document.getElementById('hoursPerDay').value);
+  const d = parseFloat(document.getElementById('daysPerMonth').value);
+  const err = document.getElementById('errorMsg');
+
+  if (!name) { showError('家電名を入力してください'); return; }
+  if (!w || w <= 0) { showError('消費電力（W）を正しく入力してください'); return; }
+  if (!h || h <= 0 || h > 24) { showError('1日使用時間は0〜24時間で入力してください'); return; }
+  if (!d || d <= 0 || d > 31) { showError('月使用日数は1〜31日で入力してください'); return; }
+
+  err.classList.add('hidden');
+  appliances.push({ id: nextId++, name, w, h, d });
+  document.getElementById('applianceName').value = '';
+  document.getElementById('wattage').value = '';
+  document.getElementById('hoursPerDay').value = '';
+  document.getElementById('daysPerMonth').value = '';
+  render();
+}
+
+function showError(msg) {
+  const err = document.getElementById('errorMsg');
+  err.textContent = msg;
+  err.classList.remove('hidden');
+}
+
+function removeAppliance(id) {
+  appliances = appliances.filter(a => a.id !== id);
+  render();
+}
+
+function recalcAll() { if (appliances.length) render(); }
+
+function calcMonthly(a) {
+  const unitPrice = parseFloat(document.getElementById('unitPrice').value) || 30;
+  const kwh = (a.w / 1000) * a.h * a.d;
+  return { kwh, monthly: kwh * unitPrice, yearly: kwh * unitPrice * 12 };
+}
+
+function render() {
+  if (appliances.length === 0) {
+    document.getElementById('emptyState').classList.remove('hidden');
+    document.getElementById('rankingSection').classList.add('hidden');
+    return;
+  }
+
+  document.getElementById('emptyState').classList.add('hidden');
+  document.getElementById('rankingSection').classList.remove('hidden');
+
+  const data = appliances.map(a => ({ ...a, ...calcMonthly(a) })).sort((a, b) => b.monthly - a.monthly);
+  const totalMonthly = data.reduce((s, d) => s + d.monthly, 0);
+  const totalYearly = totalMonthly * 12;
+
+  document.getElementById('totalMonthly').textContent = Math.round(totalMonthly).toLocaleString() + '円/月';
+  document.getElementById('totalYearly').textContent = Math.round(totalYearly).toLocaleString() + '円/年';
+
+  const maxMonthly = data[0].monthly;
+  const colors = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#22c55e', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#6b7280'];
+
+  // Bars
+  let barsHtml = '';
+  data.forEach((item, i) => {
+    const pct = (item.monthly / maxMonthly) * 100;
+    const color = colors[i % colors.length];
+    const share = ((item.monthly / totalMonthly) * 100).toFixed(1);
+    barsHtml += `
+      <div role="listitem" aria-label="${item.name}: 月額${Math.round(item.monthly)}円">
+        <div class="flex justify-between text-sm mb-1">
+          <span class="font-medium text-gray-700">${i + 1}. ${item.name}</span>
+          <span class="text-gray-600">${Math.round(item.monthly).toLocaleString()}円/月 <span class="text-gray-400 text-xs">(${share}%)</span></span>
+        </div>
+        <div class="bg-gray-100 rounded-full h-6 overflow-hidden">
+          <div class="h-6 rounded-full transition-all" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>`;
+  });
+  document.getElementById('rankingBars').innerHTML = barsHtml;
+
+  // Table
+  let tableHtml = '';
+  data.forEach((item, i) => {
+    const bg = i % 2 === 0 ? 'bg-white' : 'bg-gray-50';
+    tableHtml += `<tr class="${bg}">
+      <td class="px-4 py-2 border-b text-center">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td>
+      <td class="px-4 py-2 border-b font-medium">${item.name}</td>
+      <td class="px-4 py-2 border-b text-right">${item.w.toLocaleString()}</td>
+      <td class="px-4 py-2 border-b text-right">${item.kwh.toFixed(1)}</td>
+      <td class="px-4 py-2 border-b text-right font-bold">${Math.round(item.monthly).toLocaleString()}</td>
+      <td class="px-4 py-2 border-b text-right text-indigo-700">${Math.round(item.yearly).toLocaleString()}</td>
+      <td class="px-4 py-2 border-b text-center">
+        <button onclick="removeAppliance(${item.id})"
+          class="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-red-300"
+          aria-label="${item.name}を削除">削除</button>
+      </td>
+    </tr>`;
+  });
+  document.getElementById('rankingTable').innerHTML = tableHtml;
+}
+
+// Load defaults
+window.addEventListener('load', () => {
+  [
+    { name: '冷蔵庫', w: 35, h: 24, d: 30 },
+    { name: 'エアコン(冷房)', w: 700, h: 8, d: 30 },
+    { name: 'テレビ(50型)', w: 130, h: 4, d: 30 },
+    { name: '洗濯機', w: 500, h: 1, d: 20 },
+    { name: '電子レンジ', w: 1500, h: 0.3, d: 30 },
+  ].forEach(p => appliances.push({ id: nextId++, ...p }));
+  render();
+});
+
+document.getElementById('applianceName').addEventListener('keydown', e => { if (e.key === 'Enter') addAppliance(); });
+</script>
+</body>
+</html>
